@@ -448,7 +448,7 @@ class CommentsEditorBoss:
         document.body.style.margin = '0'
         document.body.style.padding = '0'
         document.body.style.fontFamily = window.default_font_family
-        document.body.appendChild(E.style('div:focus { outline: none }'))
+        document.body.appendChild(E.style('div:focus-visible { outline: 2px solid var(--calibre-color-input-focus-outline-color, currentColor); outline-offset: -2px; }'))
         document.body.appendChild(E.div(style='width: 100%; padding: 0.5rem; margin: 0; border-width: 0; box-sizing: border-box'))
         document.body.lastChild.contentEditable = True
         document.body.lastChild.addEventListener('keyup', self.update_state)
@@ -471,6 +471,8 @@ class CommentsEditorBoss:
     def set_html(self, data):
         if data.color_scheme:
             document.documentElement.style.colorScheme = data.color_scheme
+        if data.outline_color:
+            document.documentElement.style.setProperty('--calibre-color-input-focus-outline-color', data.outline_color)
         document.body.style.color = data.color
         document.body.lastChild.innerHTML = data.html
 
@@ -572,7 +574,12 @@ class Editor:
             self.pending_set_html = html
             return
         rgba = get_color_as_rgba('window-foreground')
-        self.iframe_wrapper.send_message('set_html', html=html, color_scheme=color_scheme(), color=f'rgba({rgba[0]},{rgba[1]},{rgba[2]},{rgba[3]})')
+        outline_rgba = get_color_as_rgba('input-focus-outline-color')
+        self.iframe_wrapper.send_message(
+            'set_html', html=html, color_scheme=color_scheme(),
+            color=f'rgba({rgba[0]},{rgba[1]},{rgba[2]},{rgba[3]})',
+            outline_color=f'rgba({outline_rgba[0]},{outline_rgba[1]},{outline_rgba[2]},{outline_rgba[3]})',
+        )
 
     def get_html(self, proceed):
         self.get_html_callbacks.push(proceed)

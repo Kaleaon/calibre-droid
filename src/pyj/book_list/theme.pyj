@@ -53,7 +53,7 @@ DEFAULT_COLORS = {
     # Native controls
     'input-background': c('field', DT_DARK_DARKER),
     'input-foreground': c('fieldtext', DT_LIGHT),
-    'input-focus-outline-color': c('#4D90FE', DT_LIGHT),
+    'input-focus-outline-color': c('#0056b3', DT_LIGHT),
 }
 
 DEFAULT_SIZES = {
@@ -94,6 +94,10 @@ def css_for_variables():
         }
         input:focus, textarea:focus {
             outline-color: var(--calibre-color-input-focus-outline-color); \
+        }
+        :focus-visible {
+            outline: 2px solid var(--calibre-color-input-focus-outline-color); \
+            outline-offset: 2px; \
         }
     '''
     is_dark_theme = browser_in_dark_mode()

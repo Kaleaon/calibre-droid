@@ -213,13 +213,17 @@ def scroll_tree_item_into_view(item):
 # }}}
 
 add_extra_css(def():
-    ans = 'a, button:focus { outline: none }; a, button::-moz-focus-inner { border: 0 }\n'
+    ans = 'button::-moz-focus-inner { border: 0 }\n'
     ans += '.simple-link { cursor: pointer } .simple-link:hover { color: HC } .simple-link:active { transform: scale(1.5) }\n'.replace('HC', get_color('window-hover-foreground'))
     ans += '.blue-link { cursor: pointer; color: COL } .blue-link:visited { color: COL} .blue-link:hover { color: HC } .blue-link:active { transform: scale(1.5) }\n'.replace('HC', get_color('window-hover-foreground')).replace(/COL/g, get_color('link-foreground'))
     ans += create_button.style + '\n'
-    ans += create_button.style + '\n'
     ans += create_spinner.style + '\n'
     ans += Breadcrumbs.STYLE_RULES + '\n'
+    ans += build_rule(
+        'a:focus-visible, button:focus-visible, a.calibre-push-button:focus-visible, .simple-link:focus-visible, .blue-link:focus-visible, .calibre-breadcrumbs > li:focus-visible',
+        outline='2px solid ' + get_color('input-focus-outline-color'),
+        outline_offset='2px'
+    )
     # Chrome hardcodes the size of these to 13.3px. In safari on some devices
     # the font size is smaller than the body font size and small enough to
     # trigger page zooms. So set it to 1em so they scale with body font size.

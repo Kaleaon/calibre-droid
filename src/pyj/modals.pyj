@@ -23,7 +23,11 @@ add_extra_css(def():
         background_color=get_color('dialog-background') + ' !important'
     )
     style += build_rule(
-        '.button-box', display='flex', justify_content='flex-end', padding='1rem 0rem', overflow='hidden'
+        '#modal-container:focus-visible',
+        outline_offset='-2px'
+    )
+    style += build_rule(
+        '.button-box', display='flex', justify_content='flex-end', padding='1rem 4px', overflow='hidden'
     )
     style += build_rule('.button-box .calibre-push-button', transform_origin='right')
     return style

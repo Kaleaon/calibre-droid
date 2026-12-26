@@ -21,7 +21,7 @@ add_extra_css(def():
     style += build_rule(sel + 'a', display='inline-block', vertical_align='middle', overflow='hidden', cursor='pointer', color=get_color('bar-foreground'), background='none', padding_top=VSPACING, padding_bottom=VSPACING)
     style += build_rule(sel + 'a:hover', transform='scale(1.5)')
     style += build_rule(sel + 'a:active', transform='scale(2)')
-    style += build_rule(sel + 'a:focus', outline='none')
+    style += build_rule(sel + 'a:focus-visible', outline='2px solid ' + get_color('bar-foreground'), outline_offset='-2px')
     style += build_rule(sel + 'a.top-bar-title:hover', transform='scale(1)', color=get_color('bar-highlight'), font_style='italic')
     style += build_rule(sel + 'a.top-bar-title:active', transform='scale(1)', color=get_color('bar-highlight'), font_style='italic')
     return style
