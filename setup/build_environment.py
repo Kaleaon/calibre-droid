@@ -196,10 +196,18 @@ elif ismacos:
     freetype_inc_dirs = [sw + '/include/freetype2']
     uchardet_inc_dirs = [sw + '/include/uchardet']
     SSL = os.environ.get('OPENSSL_DIR', os.path.join(sw, 'private', 'ssl'))
+    if not os.path.exists(SSL):
+        SSL = sw
     openssl_inc_dirs = [os.path.join(SSL, 'include')]
     openssl_lib_dirs = [os.path.join(SSL, 'lib')]
-    if os.path.exists(os.path.join(sw_bin_dir, 'cmake')):
-        CMAKE = os.path.join(sw_bin_dir, 'cmake')
+    sw_cmake = os.path.join(sw_bin_dir, 'cmake')
+    system_cmake = shutil.which('cmake')
+    if ismacos:
+        system_cmake_non_sw = system_cmake if system_cmake and not system_cmake.startswith(sw) else None
+        fallback_cmake = sw_cmake if os.path.exists(sw_cmake) else (system_cmake or 'cmake')
+        CMAKE = os.environ.get('CMAKE') or system_cmake_non_sw or fallback_cmake
+    else:
+        CMAKE = os.environ.get('CMAKE') or (sw_cmake if os.path.exists(sw_cmake) else (system_cmake or 'cmake'))
     piper_inc_dirs = [sw_inc_dir, os.path.join(sw_inc_dir, 'onnxruntime')]
     piper_lib_dirs = [sw_lib_dir]
     piper_libs = ['espeak-ng', 'onnxruntime']
@@ -211,11 +219,11 @@ else:
     hunspell_inc_dirs = pkgconfig_include_dirs('hunspell', 'HUNSPELL_INC_DIR', '/usr/include/hunspell')
     hunspell_lib_dirs = pkgconfig_lib_dirs('hunspell', 'HUNSPELL_LIB_DIR', '/usr/lib')
     sw = os.environ.get('SW', os.path.expanduser('~/sw'))
-    podofo_inc = '/usr/include/podofo'
-    podofo_lib = '/usr/lib'
-    if not os.path.exists(podofo_inc + '/podofo.h'):
-        podofo_inc = os.path.join(sw, 'include', 'podofo')
-        podofo_lib = os.path.join(sw, 'lib')
+    podofo_inc = os.path.join(sw, 'include', 'podofo')
+    podofo_lib = os.path.join(sw, 'lib')
+    if not os.path.exists(os.path.join(podofo_inc, 'podofo.h')):
+        podofo_inc = '/usr/include/podofo'
+        podofo_lib = '/usr/lib'
     uchardet_inc_dirs = pkgconfig_include_dirs('uchardet', '', '/usr/include/uchardet')
     uchardet_lib_dirs = pkgconfig_lib_dirs('uchardet', '', '/usr/lib')
     uchardet_libs = pkgconfig_libs('uchardet', '', '')
@@ -244,9 +252,44 @@ podofo_lib = os.environ.get('PODOFO_LIB_DIR', podofo_lib)
 podofo_inc = os.environ.get('PODOFO_INC_DIR', podofo_inc)
 podofo = os.environ.get('PODOFO_LIB_NAME', 'podofo')
 
-podofo_error = None if os.path.exists(os.path.join(podofo_inc, 'podofo.h')) else \
-        ('PoDoFo not found on your system. Various PDF related',
-    ' functionality will not work. Use the PODOFO_INC_DIR and',
-    ' PODOFO_LIB_DIR environment variables.')
+
+def _is_podofo_supported(inc_dir):
+    cfg_files = [
+        os.path.join(inc_dir, 'auxiliary', 'podofo_config.h'),
+        os.path.join(inc_dir, 'podofo_config.h'),
+        os.path.join(os.path.dirname(inc_dir), 'podofo', 'auxiliary', 'podofo_config.h'),
+        os.path.join(os.path.dirname(inc_dir), 'podofo', 'podofo_config.h'),
+    ]
+    for cfg in cfg_files:
+        if os.path.exists(cfg):
+            try:
+                with open(cfg) as f:
+                    content = f.read()
+                if 'PODOFO_VERSION_MAJOR 1' in content:
+                    return False
+                import re
+                major = re.search(r'#define\s+PODOFO_VERSION_MAJOR\s+(\d+)', content)
+                minor = re.search(r'#define\s+PODOFO_VERSION_MINOR\s+(\d+)', content)
+                if major and minor:
+                    maj_val, min_val = int(major.group(1)), int(minor.group(1))
+                    if maj_val > 0 or min_val >= 10:
+                        return False
+            except Exception:
+                pass
+    return True
+
+
+if 'SKIP_PODOFO' in os.environ:
+    podofo_error = 'Skipping PoDoFo'
+elif not os.path.exists(os.path.join(podofo_inc, 'podofo.h')):
+    podofo_error = (
+        'PoDoFo not found on your system. Various PDF related',
+        ' functionality will not work. Use the PODOFO_INC_DIR and',
+        ' PODOFO_LIB_DIR environment variables.',
+    )
+elif not _is_podofo_supported(podofo_inc):
+    podofo_error = 'PoDoFo 0.10+/1.x detected; skipping incompatible C++ extension'
+else:
+    podofo_error = None
 podofo_inc_dirs = [podofo_inc, os.path.dirname(podofo_inc)]
 podofo_lib_dirs = [podofo_lib]

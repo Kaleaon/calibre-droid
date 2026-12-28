@@ -181,7 +181,7 @@ calibre search "author:Smith"
 # Convert
 calibre convert 1 epub output.epub
 
-# Full-text search
+# Full-text search (FTS prototype is API-only; CLI uses metadata search)
 calibre search "quantum physics"
 
 # Edit EPUB
@@ -191,7 +191,7 @@ calibre tweak edit book.epub chapter1.xhtml new_content.html
 # Start server
 calibre server 8080
 
-# News fetching
+# News fetching (API-only; no CLI wiring yet)
 calibre news fetch recipe.recipe output.epub
 ```
 
@@ -199,7 +199,7 @@ calibre news fetch recipe.recipe output.epub
 - Import books via SAF
 - Read with customizable settings
 - Track progress and bookmarks
-- Search library and content
+- Search library metadata (no full-text content search)
 - View statistics
 
 ### Desktop GUI
