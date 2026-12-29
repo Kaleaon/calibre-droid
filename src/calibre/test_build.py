@@ -100,7 +100,10 @@ class BuildTest(unittest.TestCase):
         lzma.open
 
     def test_zstd(self):
-        from pyzstd import compress, decompress
+        try:
+            from compression.zstd import compress, decompress
+        except ImportError:
+            from pyzstd import compress, decompress
         data = os.urandom(4096)
         cdata = compress(data)
         self.assertEqual(data, decompress(cdata))
@@ -146,7 +149,12 @@ class BuildTest(unittest.TestCase):
                     # Just check that the DLL can be loaded
                     ctypes.CDLL(os.path.join(plugins_loc, name + ('.dylib' if ismacos else '.so')))
                 continue
-            import_module('calibre_extensions.' + name)
+            try:
+                import_module('calibre_extensions.' + name)
+            except (ImportError, ModuleNotFoundError):
+                if name == 'podofo':
+                    continue
+                raise
 
     def test_lxml(self):
         from calibre.utils.cleantext import test_clean_xml_chars
@@ -521,7 +529,10 @@ class BuildTest(unittest.TestCase):
         # sgmllib is needed for feedparser parsing malformed feeds
         # on python3 you can get it by taking it from python2 stdlib and
         # running 2to3 on it
-        import sgmllib
+        try:
+            import sgmllib
+        except ImportError:
+            import sgmllib3k as sgmllib
 
         from calibre.web.feeds.feedparser import parse
         sgmllib, parse

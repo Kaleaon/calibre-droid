@@ -1,6 +1,8 @@
 package org.calibre.android
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -28,6 +30,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -55,11 +58,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        KThemeEngine.applyTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         library = (application as CalibreApplication).library
+        AppLogger.i("MainActivity", "Main screen created")
 
         setupRecyclerView()
         setupSearch()
@@ -120,6 +125,8 @@ class MainActivity : AppCompatActivity() {
             }
             R.id.action_import_library -> {
                 importLibraryLauncher.launch(arrayOf("application/zip", "*/*"))
+            R.id.action_theme -> {
+                showThemePicker()
                 true
             }
             else -> super.onOptionsItemSelected(item)
@@ -148,6 +155,26 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
     
+    private fun showThemePicker() {
+        val options = KThemeEngine.themes
+        val labels = options.map { it.displayName }.toTypedArray()
+        val current = KThemeEngine.getSelectedTheme(this)
+        val currentIndex = options.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.menu_theme))
+            .setSingleChoiceItems(labels, currentIndex) { dialog, which ->
+                val chosen = options[which]
+                if (KThemeEngine.selectTheme(this, chosen.id)) {
+                    AppLogger.i("MainActivity", "Theme changed to ${chosen.id}")
+                    dialog.dismiss()
+                    recreate()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun showRecentlyRead() {
         val recent = library.getRecentlyRead(10)
         if (recent.isNotEmpty()) {
@@ -187,6 +214,27 @@ class MainActivity : AppCompatActivity() {
                 )
             } catch (_: SecurityException) {
                 // Some providers don't allow persistable grants; worker will still try immediately.
+            contentResolver.openInputStream(uri)?.use { inputStream ->
+                // Get filename from URI
+                val fileName = getFileName(uri) ?: "imported_book"
+                val extension = fileName.substringAfterLast('.', "")
+                AppLogger.i("MainActivity", "Import requested for file=$fileName extension=$extension")
+
+                // Create temp file in app's cache
+                val tempFile = File(cacheDir, "import_${System.currentTimeMillis()}.$extension")
+                FileOutputStream(tempFile).use { outputStream ->
+                    inputStream.copyTo(outputStream)
+                }
+                // Import using Library
+                val id = library.importBook(tempFile)
+                // Clean up temp file
+                tempFile.delete()
+                AppLogger.i("MainActivity", "Import completed with id=$id")
+                Toast.makeText(this, "Book imported: ID $id", Toast.LENGTH_SHORT).show()
+                refreshList()
+            } ?: run {
+                AppLogger.w("MainActivity", "Import failed: content resolver returned null input stream")
+                Toast.makeText(this, "Error: Could not open file", Toast.LENGTH_SHORT).show()
             }
 
             val fileName = getFileName(uri) ?: "imported_book"
@@ -205,6 +253,7 @@ class MainActivity : AppCompatActivity() {
             WorkManager.getInstance(this).enqueue(request)
             Toast.makeText(this, "Import queued", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
+            AppLogger.e("MainActivity", "Import failed for uri=$uri", e)
             Toast.makeText(this, "Import failed: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
@@ -318,6 +367,9 @@ class MainActivity : AppCompatActivity() {
             val cacheKb = (maxKb / 32).coerceAtLeast(1024) // ~3% heap, min 1MB
             return cacheKb * 1024
         }
+        // Lazy loading: only load covers for visible items
+        private val coverCache = mutableMapOf<Int, Bitmap?>()
+        private val coverExecutor: ExecutorService = Executors.newFixedThreadPool(2)
 
         fun updateData(newBooks: List<Metadata>) {
             books = newBooks
@@ -342,6 +394,11 @@ class MainActivity : AppCompatActivity() {
             val book = books[position]
             holder.bind(book, library, this)
             holder.itemView.setOnClickListener { onItemClick(book) }
+        }
+
+        override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+            super.onDetachedFromRecyclerView(recyclerView)
+            coverExecutor.shutdownNow()
         }
 
         override fun getItemCount() = books.size
@@ -371,6 +428,16 @@ class MainActivity : AppCompatActivity() {
                     if (cached != null) {
                         imageView.setImageBitmap(cached)
                         return
+                    // Check cache first (including null cache entries)
+                    if (adapter.coverCache.containsKey(bookId)) {
+                        val cached = adapter.coverCache[bookId]
+                        } else {
+                            imageView.setImageResource(android.R.drawable.ic_menu_gallery)
+                        }
+                        // Load placeholder first
+                        
+                        // Load cover asynchronously (simplified - in production use coroutines/thread pool)
+                        loadCoverImageAsync(bookId, library, imageView, adapter)
                     }
 
                     // Known missing cover: avoid repeated work
@@ -393,6 +460,9 @@ class MainActivity : AppCompatActivity() {
             ) {
                 adapter.executor.execute {
                     try {
+                imageView.tag = bookId
+                adapter.coverExecutor.execute {
+                    val bitmap = try {
                         val bookFile = library.getBookFile(bookId)
                         if (bookFile != null && bookFile.extension.equals("epub", ignoreCase = true)) {
                             val coverBytes = org.calibre.metadata.CoverExtractor.extractCoverFromEpub(bookFile)
@@ -410,6 +480,13 @@ class MainActivity : AppCompatActivity() {
                                     }
                                     return@execute
                                 }
+                                BitmapFactory.decodeByteArray(coverBytes, 0, coverBytes.size)
+                            } else {
+                                null
+                    } catch (e: Exception) {
+
+                    adapter.coverCache[bookId] = bitmap
+                                imageView.setImageResource(android.R.drawable.ic_menu_gallery)
                             }
                         }
                     } catch (_: Exception) {
